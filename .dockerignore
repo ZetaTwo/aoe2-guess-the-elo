@@ -1,0 +1,9 @@
+target
+bisect
+testdata
+*.aoe2record
+**/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+crates/guess-elo-wasm/pkg

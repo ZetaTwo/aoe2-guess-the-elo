@@ -1,0 +1,97 @@
+# Checks and tests every push and pull request. On main, then builds and pushes the image as
+# :<sha> (for release.yml to promote) and :main-<epoch>-<sha>. Production deploys only from
+# release tags (release.yml), so this workflow does not trigger a deploy.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo fmt
+        run: cargo fmt --all --check
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: cargo test
+        run: cargo test --workspace --locked
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # The anonymizer as WebAssembly, the type check and the production build.
+      - run: pnpm build
+      # Vitest: the store and the page.
+      - run: pnpm test
+      # Playwright in the runner's Chrome against the production build.
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 14
+
+  build:
+    if: github.event_name != 'pull_request'
+    needs: [rust, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compute tags
+        id: tags
+        run: |
+          image="ghcr.io/zetatwo/aoe2gte-frontend"
+          epoch="$(git log -1 --format=%ct)"
+          {
+            echo "tags<<EOF"
+            echo "$image:${GITHUB_SHA}"
+            echo "$image:main-${epoch}-${GITHUB_SHA}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

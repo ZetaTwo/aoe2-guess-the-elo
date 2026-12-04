@@ -1,0 +1,56 @@
+/* Custom-property contract only, no values: each theme-*.css supplies them and components use
+ * var(--...) without branching on the theme. */
+:root {
+  --color-bg-page: initial;
+  --color-bg-card: initial;
+  --color-bg-subtle: initial;
+  --color-bg-hover: initial;
+  --color-text-primary: initial;
+  --color-text-secondary: initial;
+  --color-text-muted: initial;
+  --color-text-on-accent: initial;
+  --color-border-default: initial;
+  --color-border-section: initial;
+  --color-border-accent: initial;
+  --color-accent: initial;
+  --color-accent-hover: initial;
+  --color-accent-disabled: initial;
+  --color-accent-text: initial;
+  --color-warning-bg: initial;
+  --color-warning-text: initial;
+  --color-error-bg: initial;
+  --color-error-text: initial;
+  --color-danger: initial;
+  --color-unparseable-text: initial;
+  --player-color-1: initial;
+  --player-color-2: initial;
+  --player-color-3: initial;
+  --player-color-4: initial;
+  --player-color-5: initial;
+  --player-color-6: initial;
+  --player-color-7: initial;
+  --player-color-8: initial;
+  --radius-sm: initial;
+  --radius-md: initial;
+  --radius-lg: initial;
+  --radius-full: initial;
+  --shadow-sm: initial;
+  --space-1: initial;
+  --space-2: initial;
+  --space-3: initial;
+  --space-4: initial;
+  --space-6: initial;
+  --space-8: initial;
+  --space-10: initial;
+  --space-12: initial;
+  --font-sans: initial;
+  --font-mono: initial;
+  --font-size-xs: initial;
+  --font-size-sm: initial;
+  --font-size-base: initial;
+  --font-size-lg: initial;
+  --font-size-xl: initial;
+  --font-size-2xl: initial;
+  --font-size-3xl: initial;
+  --container-max-width: initial;
+}

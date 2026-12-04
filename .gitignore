@@ -1,0 +1,5 @@
+/target
+/bisect/
+# Replays hold real player names: never committed (testdata/README.md).
+*.aoe2record
+*.aoe2record.answer.json

@@ -1,0 +1,17 @@
+[package]
+name = "guess-elo"
+version = "0.1.0"
+edition = "2021"
+description = "Anonymize AoE2:DE recorded games for Guess the ELO"
+publish = false
+
+[dependencies]
+aoe2rec = { workspace = true }
+aoe2rec-edit = { workspace = true }
+flate2 = "1"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+serde_json = "1"

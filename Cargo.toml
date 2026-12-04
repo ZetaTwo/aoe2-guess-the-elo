@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/guess-elo", "crates/guess-elo-cli", "crates/guess-elo-wasm"]
+
+[workspace.dependencies]
+# To work on aoe2rec alongside, patch them to a local checkout, e.g. in .cargo/config.toml:
+# [patch."https://github.com/ZetaTwo/aoe2rec"]
+# aoe2rec = { path = "../aoe2rec/crates/aoe2rec" }
+# aoe2rec-edit = { path = "../aoe2rec/crates/aoe2rec-edit" }
+aoe2rec = { git = "https://github.com/ZetaTwo/aoe2rec", rev = "0523c1b" }
+aoe2rec-edit = { git = "https://github.com/ZetaTwo/aoe2rec", rev = "0523c1b" }
+guess-elo = { path = "crates/guess-elo" }
+
+# Size over speed for the WebAssembly build, as the replay packer (wasm-pack builds release).
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+
+[profile.dev.package."*"]
+opt-level = 2

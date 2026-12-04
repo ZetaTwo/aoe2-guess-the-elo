@@ -52,7 +52,12 @@ function downloadAnswers() {
           </thead>
           <tbody>
             <tr v-for="(row, index) in result.answerTable.rows" :key="index">
-              <td v-for="(cell, column) in row" :key="column">{{ cell }}</td>
+              <td v-for="(cell, column) in row" :key="column">
+                <a v-if="cell.link" :href="cell.link" target="_blank" rel="noopener">{{
+                  cell.text
+                }}</a>
+                <template v-else>{{ cell.text }}</template>
+              </td>
             </tr>
           </tbody>
         </table>

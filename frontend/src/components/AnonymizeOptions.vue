@@ -10,9 +10,6 @@ const removeChat = defineModel<boolean>('removeChat', { required: true })
       Remove the chat
       <span :class="$style.hint">(otherwise kept, with player names replaced)</span>
     </label>
-    <p :class="$style.hint">
-      An intro message at the start of the replay says it was anonymized and where.
-    </p>
   </fieldset>
 </template>
 

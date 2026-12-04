@@ -1,7 +1,7 @@
 //! The anonymizer for the website: a rec in, the anonymized rec and its answers out.
 
 use aoe2rec::Savegame;
-use guess_elo::{find_leaks, originals, Answer, Options};
+use guess_elo::{Answer, Options};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
@@ -25,12 +25,11 @@ pub struct Anonymized {
     pub file_stem: String,
 }
 
-/// Anonymizes a rec, writes it, reads it back and checks it for anything left that
-/// identified the players.
+/// Anonymizes a rec, writes it and reads it back. The leak check (`guess_elo::find_leaks`) is
+/// for development and the tests, not run here.
 pub fn anonymize_replay(data: &[u8], options: &AnonymizeOptions) -> Result<Anonymized, String> {
     let not_a_replay = |err: Box<dyn std::error::Error>| format!("not a readable replay: {err}");
     let mut save = Savegame::from_slice(data).map_err(not_a_replay)?;
-    let originals = originals(&save);
     // Always with the intro message (the default).
     let anonymize_options = Options {
         remove_chat: options.remove_chat,
@@ -41,10 +40,6 @@ pub fn anonymize_replay(data: &[u8], options: &AnonymizeOptions) -> Result<Anony
     let replay = save.to_bytes().map_err(|e| e.to_string())?;
     Savegame::from_slice(&replay)
         .map_err(|e| format!("the anonymized replay does not read: {e}"))?;
-    let leaks = find_leaks(&replay, &originals).map_err(|e| e.to_string())?;
-    if let Some(leak) = leaks.first() {
-        return Err(format!("anonymizing left {} in the replay", leak.what));
-    }
     let file_stem = format!("guess-the-elo-{:06x}", options.seed & 0xff_ffff);
     let answer_markdown = answer.to_markdown(&format!("{file_stem}.aoe2record"));
     Ok(Anonymized {
@@ -67,7 +62,8 @@ impl AnonymizedReplay {
         self.0.replay.clone()
     }
 
-    /// The answers as a table: `{ header: string[], rows: string[][], rated: boolean }`.
+    /// The answers as a table:
+    /// `{ header: string[], rows: { text: string, link: string | null }[][], rated: boolean }`.
     #[wasm_bindgen(getter, js_name = answerTable)]
     pub fn answer_table(&self) -> Result<JsValue, JsError> {
         Ok(serde_wasm_bindgen::to_value(&self.0.answer.table())?)

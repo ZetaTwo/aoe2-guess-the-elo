@@ -45,6 +45,7 @@ test('anonymizes a replay and offers the replay and the answers', async ({ page 
   const markdown = await readFile((await answersFile.path())!, 'utf8')
   expect(markdown).toContain('# Guess the Elo: answers')
   expect(markdown).toContain('| Player 1 |')
+  expect(markdown).toMatch(/\]\(https:\/\/www\.aoe2insights\.com\/user\/\d+\/\)/)
 })
 
 test('shows an error for a file that is not a replay', async ({ page }) => {

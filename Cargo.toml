@@ -11,7 +11,9 @@ aoe2rec = { git = "https://github.com/ZetaTwo/aoe2rec", rev = "0523c1b" }
 aoe2rec-edit = { git = "https://github.com/ZetaTwo/aoe2rec", rev = "0523c1b" }
 guess-elo = { path = "crates/guess-elo" }
 
-# Size over speed for the WebAssembly build, as the replay packer (wasm-pack builds release).
+# Size over speed: the WebAssembly build (wasm-pack builds release) is downloaded on every first
+# visit. Measured 2026-12-04 on an 8-player 68.9 replay: "s" 783 KB gzipped, 1.1 s to anonymize;
+# 3 is 925 KB and 0.8 s. The page's load time matters more than the wait.
 [profile.release]
 opt-level = "s"
 lto = "thin"

@@ -13,6 +13,10 @@ pub struct Answer {
 pub struct AnswerPlayer {
     /// The player number (1 to 8), as in the anonymized name `Player N`.
     pub number: u32,
+    /// The real name: the player's, or the AI's.
+    pub name: String,
+    /// The player's profile id, for a human with one.
+    pub profile_id: Option<i64>,
     pub human: bool,
     pub civ: i32,
     pub color: u32,
@@ -61,9 +65,17 @@ pub(crate) fn answer(save: &Savegame) -> Answer {
                         })
                 })
                 .collect();
+            let human = info.humanity == 2;
+            let name = if human {
+                &info.human_unsanitized_player_name
+            } else {
+                &info.ai_player_name
+            };
             AnswerPlayer {
                 number,
-                human: info.humanity == 2,
+                name: name.text().into_owned(),
+                profile_id: Some(info.rl_profile_id).filter(|&id| human && id > 0),
+                human,
                 civ: info.civilization_choice.specific_civilization_id,
                 color: info.scenario_player_index,
                 team: info.resolved_team,
@@ -109,11 +121,45 @@ fn color_name(color: u32) -> String {
         .map_or_else(|| format!("Colour {color}"), |name| (*name).to_string())
 }
 
+/// A table cell: text, and a link for a player's name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Cell {
+    pub text: String,
+    pub link: Option<String>,
+}
+
+impl From<String> for Cell {
+    fn from(text: String) -> Self {
+        Self { text, link: None }
+    }
+}
+
+/// A cell's Markdown: the text with the characters that would end the cell or the link
+/// escaped, as a link when it has one.
+fn markdown_cell(cell: &Cell) -> String {
+    let mut text = String::with_capacity(cell.text.len());
+    for c in cell.text.chars() {
+        if matches!(c, '\\' | '|' | '[' | ']' | '*' | '_' | '`') {
+            text.push('\\');
+        }
+        text.push(c);
+    }
+    match &cell.link {
+        Some(link) => format!("[{text}]({link})"),
+        None => text,
+    }
+}
+
+/// A player's aoe2insights.com profile page.
+fn profile_url(profile_id: i64) -> String {
+    format!("https://www.aoe2insights.com/user/{profile_id}/")
+}
+
 /// The answers as a table: the players with one rating column per leaderboard.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AnswerTable {
     pub header: Vec<String>,
-    pub rows: Vec<Vec<String>>,
+    pub rows: Vec<Vec<Cell>>,
     /// Whether the game has any ratings (it was ranked).
     pub rated: bool,
 }
@@ -126,7 +172,7 @@ impl Answer {
                 boards.push(rating.leaderboard_id);
             }
         }
-        let mut header: Vec<String> = ["Player", "Colour", "Civilization", "Team"]
+        let mut header: Vec<String> = ["Player", "Name", "Colour", "Civilization", "Team"]
             .map(String::from)
             .to_vec();
         header.extend(
@@ -140,21 +186,26 @@ impl Answer {
             .map(|player| {
                 let ai = if player.human { "" } else { " (AI)" };
                 let team = match player.team {
-                    0 | 1 => "–".to_string(),
+                    0 | 1 => "-".to_string(),
                     team => (team - 1).to_string(),
                 };
-                let mut row = vec![
-                    format!("{}{ai}", crate::player_name(player.number)),
-                    color_name(player.color),
-                    crate::civs::civ_display_name(player.civ),
-                    team,
+                let mut row: Vec<Cell> = vec![
+                    format!("{}{ai}", crate::player_name(player.number)).into(),
+                    Cell {
+                        text: player.name.clone(),
+                        link: player.profile_id.map(profile_url),
+                    },
+                    color_name(player.color).into(),
+                    crate::civs::civ_display_name(player.civ).into(),
+                    team.into(),
                 ];
                 row.extend(boards.iter().map(|&board| {
-                    match player.ratings.iter().find(|r| r.leaderboard_id == board) {
-                        None => "–".to_string(),
+                    let text = match player.ratings.iter().find(|r| r.leaderboard_id == board) {
+                        None => "-".to_string(),
                         Some(r) if r.rank < 0 => format!("{} (unranked)", r.elo),
                         Some(r) => format!("{} (rank {})", r.elo, r.rank),
-                    }
+                    };
+                    Cell::from(text)
                 }));
                 row
             })
@@ -166,18 +217,19 @@ impl Answer {
         }
     }
 
-    /// The answers as a Markdown document for the anonymized rec `replay_name`.
+    /// The answers as a Markdown document for the anonymized rec `replay_name`. ASCII apart
+    /// from the players' names.
     pub fn to_markdown(&self, replay_name: &str) -> String {
         let table = self.table();
         let mut md = format!("# Guess the Elo: answers\n\nReplay: `{replay_name}`\n\n");
         if !table.rated {
             md.push_str("This game has no ratings: it was not a ranked game.\n\n");
         }
-        let line = |cells: &[String]| format!("| {} |\n", cells.join(" | "));
-        md.push_str(&line(&table.header));
+        let line = |cells: Vec<String>| format!("| {} |\n", cells.join(" | "));
+        md.push_str(&line(table.header.clone()));
         md.push_str(&format!("|{}\n", "---|".repeat(table.header.len())));
         for row in &table.rows {
-            md.push_str(&line(row));
+            md.push_str(&line(row.iter().map(markdown_cell).collect()));
         }
         md.push_str("\nMade with https://aoe2gte.zeta-two.com\n");
         md
@@ -191,6 +243,8 @@ mod tests {
     fn player(number: u32, team: u8, ratings: Vec<Rating>) -> AnswerPlayer {
         AnswerPlayer {
             number,
+            name: format!("Name|{number}"),
+            profile_id: Some(1000 + i64::from(number)),
             human: true,
             civ: 9,
             color: number - 1,
@@ -216,10 +270,10 @@ mod tests {
             answer.to_markdown("guess-the-elo-abc123.aoe2record"),
             "# Guess the Elo: answers\n\n\
              Replay: `guess-the-elo-abc123.aoe2record`\n\n\
-             | Player | Colour | Civilization | Team | 1v1 RM Elo | Team RM Elo |\n\
-             |---|---|---|---|---|---|\n\
-             | Player 1 | Blue | Saracens | 1 | 1230 (rank 11290) | 1254 (rank 15847) |\n\
-             | Player 2 | Red | Saracens | 2 | 917 (unranked) | – |\n\
+             | Player | Name | Colour | Civilization | Team | 1v1 RM Elo | Team RM Elo |\n\
+             |---|---|---|---|---|---|---|\n\
+             | Player 1 | [Name\\|1](https://www.aoe2insights.com/user/1001/) | Blue | Saracens | 1 | 1230 (rank 11290) | 1254 (rank 15847) |\n\
+             | Player 2 | [Name\\|2](https://www.aoe2insights.com/user/1002/) | Red | Saracens | 2 | 917 (unranked) | - |\n\
              \nMade with https://aoe2gte.zeta-two.com\n"
         );
     }
@@ -231,6 +285,7 @@ mod tests {
         };
         let md = answer.to_markdown("x.aoe2record");
         assert!(md.contains("This game has no ratings"));
-        assert!(md.contains("| Player 1 | Blue | Saracens | – |\n"));
+        assert!(md.contains("| Blue | Saracens | - |\n"), "{md}");
+        assert!(md.is_ascii(), "{md}");
     }
 }

@@ -20,10 +20,18 @@ describe('App', () => {
     store.result = {
       replay: new Uint8Array([1]),
       answerTable: {
-        header: ['Player', '1v1 RM Elo'],
+        header: ['Player', 'Name', '1v1 RM Elo'],
         rows: [
-          ['Player 1', '1153 (rank 13633)'],
-          ['Player 2', '1113 (rank 15701)']
+          [
+            { text: 'Player 1', link: null },
+            { text: 'Hera', link: 'https://www.aoe2insights.com/user/199325/' },
+            { text: '1153 (rank 13633)', link: null }
+          ],
+          [
+            { text: 'Player 2', link: null },
+            { text: 'Some AI', link: null },
+            { text: '1113 (rank 15701)', link: null }
+          ]
         ],
         rated: true
       },
@@ -36,7 +44,18 @@ describe('App', () => {
     expect(wrapper.find('[data-testid=download-replay]').exists()).toBe(true)
     expect(wrapper.find('[data-testid=download-answers]').exists()).toBe(true)
     const cells = wrapper.findAll('[data-testid=answers] td').map((td) => td.text())
-    expect(cells).toEqual(['Player 1', '1153 (rank 13633)', 'Player 2', '1113 (rank 15701)'])
+    expect(cells).toEqual([
+      'Player 1',
+      'Hera',
+      '1153 (rank 13633)',
+      'Player 2',
+      'Some AI',
+      '1113 (rank 15701)'
+    ])
+    const links = wrapper.findAll('[data-testid=answers] a')
+    expect(links.map((a) => [a.text(), a.attributes('href')])).toEqual([
+      ['Hera', 'https://www.aoe2insights.com/user/199325/']
+    ])
   })
 
   it('shows the error', async () => {

@@ -6,7 +6,7 @@ vi.mock('guess-elo-wasm', () => ({ anonymize: (...args: unknown[]) => anonymize(
 
 import { useAnonymizerStore } from './anonymizer'
 
-const table = { header: ['Player'], rows: [['Player 1']], rated: true }
+const table = { header: ['Player'], rows: [[{ text: 'Player 1', link: null }]], rated: true }
 
 function replayFile(name = 'game.aoe2record') {
   return new File([new Uint8Array([1, 2, 3])], name)

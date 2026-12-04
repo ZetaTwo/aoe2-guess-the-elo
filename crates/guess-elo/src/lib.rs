@@ -13,7 +13,7 @@ mod postgame;
 pub use civs::civ_display_name;
 pub use leaks::{find_leaks, Leak};
 pub use names::player_name;
-pub use postgame::{Answer, AnswerPlayer, AnswerTable, Rating};
+pub use postgame::{Answer, AnswerPlayer, AnswerTable, Cell, Rating};
 
 use aoe2rec::Savegame;
 use std::fmt;

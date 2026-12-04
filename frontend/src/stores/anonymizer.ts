@@ -2,10 +2,16 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { anonymize } from 'guess-elo-wasm'
 
+/** A table cell (the library's `Cell`): a player's name links to their profile. */
+export interface AnswerCell {
+  text: string
+  link: string | null
+}
+
 /** The answers as a table (the library's `AnswerTable`). */
 export interface AnswerTable {
   header: string[]
-  rows: string[][]
+  rows: AnswerCell[][]
   rated: boolean
 }
 

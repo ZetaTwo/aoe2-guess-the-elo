@@ -2,6 +2,7 @@ use aoe2rec::summary::MatchSummary;
 use aoe2rec::{Operation, Savegame};
 use guess_elo::{
     anonymize, find_leaks, originals, player_name, Options, ProfileIds, DEFAULT_PLAYED_AT,
+    INTRO_DELAY_MS,
 };
 use std::path::PathBuf;
 
@@ -106,14 +107,21 @@ fn check_rec(path: &PathBuf, options: &Options) {
         .iter()
         .all(|c| c.header.file_header.time_of_save == i64::from(options.played_at)));
 
-    // The chat: removed or kept; the intro first.
+    // The chat: removed or kept; the intro as consecutive messages.
     let intro_lines: Vec<&str> = options
         .intro_message
         .as_deref()
         .map(|t| t.lines().filter(|l| !l.trim().is_empty()).collect())
         .unwrap_or_default();
     let messages: Vec<&str> = after.chat.iter().map(|c| c.message.as_str()).collect();
-    assert_eq!(&messages[..intro_lines.len()], &intro_lines[..], "{name}");
+    if !intro_lines.is_empty() {
+        assert!(
+            messages
+                .windows(intro_lines.len())
+                .any(|w| w == intro_lines),
+            "{name}"
+        );
+    }
     if options.remove_chat {
         assert_eq!(messages.len(), intro_lines.len(), "{name}");
         assert!(written
@@ -200,7 +208,7 @@ fn it_works_without_an_intro() {
 }
 
 #[test]
-fn it_puts_each_intro_line_in_a_message_after_the_first_viewlock() {
+fn it_puts_each_intro_line_in_a_message_at_the_end_of_the_tick_at_the_delay() {
     let Some(rec) = recs().into_iter().next() else {
         return;
     };
@@ -211,9 +219,24 @@ fn it_puts_each_intro_line_in_a_message_after_the_first_viewlock() {
     };
     anonymize(&mut save, &options).unwrap();
     let ops = &save.chapters[0].operations;
+    let mut elapsed = 0;
     let sync = ops
         .iter()
-        .position(|op| matches!(op, Operation::Sync { .. }))
+        .position(|op| {
+            if let Operation::Sync { time_increment } = op {
+                elapsed += time_increment;
+            }
+            elapsed >= INTRO_DELAY_MS
+        })
+        .unwrap();
+    let tick_end = ops[sync + 1..]
+        .iter()
+        .position(|op| matches!(op, Operation::Sync { .. } | Operation::EndOfReplay))
+        .map_or(ops.len(), |offset| sync + 1 + offset);
+    let first = ops[sync..tick_end]
+        .iter()
+        .rposition(|op| !matches!(op, Operation::Chat(_)))
+        .map(|last| sync + last + 1)
         .unwrap();
     let text = |op: &Operation| match op {
         Operation::Chat(chat) => {
@@ -222,9 +245,8 @@ fn it_puts_each_intro_line_in_a_message_after_the_first_viewlock() {
         }
         op => panic!("not a chat: {op:?}"),
     };
-    assert!(matches!(ops[sync + 1], Operation::Viewlock { .. }));
-    assert_eq!(text(&ops[sync + 2]), "first");
-    assert_eq!(text(&ops[sync + 3]), "second");
+    assert_eq!(text(&ops[first]), "first");
+    assert_eq!(text(&ops[first + 1]), "second");
 }
 
 #[test]

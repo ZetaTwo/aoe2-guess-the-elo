@@ -107,9 +107,10 @@ fn chat_operation(text: &str, player: u32) -> Operation {
     })
 }
 
-/// Inserts the intro as chat messages in the first tick of the first chapter, after its other
-/// operations and before its chat: one
-/// message per non-blank line, or one message holding the whole text when `multiline`.
+/// Inserts the intro as chat messages in the first tick of the first chapter that is
+/// `crate::INTRO_DELAY_MS` in (the last tick of a shorter one), after its other operations and before
+/// its chat: one message per non-blank line, or one message holding the whole text when
+/// `multiline`.
 pub(crate) fn add_intro(
     save: &mut Savegame,
     intro: &str,
@@ -117,10 +118,18 @@ pub(crate) fn add_intro(
     sender: u32,
 ) -> Result<(), Error> {
     let operations = &mut save.chapters[0].operations;
-    let sync = operations
-        .iter()
-        .position(|op| matches!(op, Operation::Sync { .. }))
-        .ok_or(Error::NoSync)?;
+    let mut elapsed = 0u32;
+    let mut sync = None;
+    for (index, op) in operations.iter().enumerate() {
+        if let Operation::Sync { time_increment } = op {
+            sync = Some(index);
+            elapsed = elapsed.saturating_add(*time_increment);
+            if elapsed >= crate::INTRO_DELAY_MS {
+                break;
+            }
+        }
+    }
+    let sync = sync.ok_or(Error::NoSync)?;
     // Within a tick, chat comes after everything else (sync, checkpoint, viewlock, actions);
     // the game stops a replay at chat placed before any of them.
     let tick_end = operations[sync + 1..]

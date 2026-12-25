@@ -26,6 +26,10 @@ pub const DEFAULT_INTRO: &str = "This replay was anonymized for Guess the Elo.\n
 Player names, profiles, lobby info and post-game ratings were removed.\n\
 Created by https://aoe2gte.zeta-two.com";
 
+/// How far into the replay the intro is shown, in milliseconds of game time. The game did not
+/// always show chat placed in the first tick.
+pub const INTRO_DELAY_MS: u32 = 10_000;
+
 #[derive(Debug, Clone)]
 pub struct Options {
     /// Drop every chat message (in-game and the lobby chat in the header). When false, the

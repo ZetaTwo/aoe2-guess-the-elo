@@ -101,10 +101,10 @@ fn chat_operation(text: &str, player: u32) -> Operation {
         "messageAGP": text,
         "destinationMap": 1020,
     });
-    Operation::Chat(ChatOperation {
+    Operation::Chat(Box::new(ChatOperation {
         channel: -1,
         text: ChatText::from(message.to_string()),
-    })
+    }))
 }
 
 /// Inserts the intro as chat messages in the first tick of the first chapter that is

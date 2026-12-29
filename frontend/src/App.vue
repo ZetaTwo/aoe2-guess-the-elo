@@ -7,13 +7,19 @@ import BaseAlert from '@/components/BaseAlert.vue'
 import BaseCard from '@/components/BaseCard.vue'
 import IntroCard from '@/components/IntroCard.vue'
 import ReplayDropzone from '@/components/ReplayDropzone.vue'
-import { useAnonymizerStore } from '@/stores/anonymizer'
+import { useAnonymizerStore, type PlayerColors, type PlayerNames } from '@/stores/anonymizer'
 
 const anonymizer = useAnonymizerStore()
 const removeChat = ref(true)
+const names = ref<PlayerNames>('numbers')
+const colors = ref<PlayerColors>('shuffled')
 
 function onFile(file: File) {
-  anonymizer.run(file, { removeChat: removeChat.value })
+  anonymizer.run(file, {
+    removeChat: removeChat.value,
+    names: names.value,
+    colors: colors.value
+  })
 }
 </script>
 
@@ -22,7 +28,11 @@ function onFile(file: File) {
     <main :class="$style.main">
       <IntroCard />
       <BaseCard>
-        <AnonymizeOptions v-model:remove-chat="removeChat" />
+        <AnonymizeOptions
+          v-model:remove-chat="removeChat"
+          v-model:names="names"
+          v-model:colors="colors"
+        />
         <ReplayDropzone :disabled="anonymizer.status === 'working'" @file="onFile" />
         <p v-if="anonymizer.status === 'working'" :class="$style.working" role="status">
           Anonymizing {{ anonymizer.fileName }}…

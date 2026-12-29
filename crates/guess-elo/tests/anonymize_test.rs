@@ -1,8 +1,8 @@
 use aoe2rec::summary::MatchSummary;
 use aoe2rec::{Operation, Savegame};
 use guess_elo::{
-    anonymize, find_leaks, originals, player_name, Options, ProfileIds, DEFAULT_PLAYED_AT,
-    INTRO_DELAY_MS,
+    anonymize, find_leaks, originals, player_name, Colors, Names, Options, ProfileIds, Steps,
+    DEFAULT_PLAYED_AT, INTRO_DELAY_MS,
 };
 use std::path::PathBuf;
 
@@ -82,8 +82,14 @@ fn check_rec(path: &PathBuf, options: &Options) {
     );
 
     // Names, ids, ratings and the lobby are gone.
-    for player in after.players.iter().filter(|p| p.human) {
-        assert_eq!(player.name, player_name(player.number));
+    for (player, answer) in after.players.iter().zip(&answer.players) {
+        if !player.human {
+            continue;
+        }
+        assert_eq!(player.name, answer.anonymized_name);
+        if options.names == Names::Numbers {
+            assert_eq!(player.name, player_name(player.number));
+        }
         assert_eq!(player.sanitized_name, None);
         let expected = match &options.profile_ids {
             ProfileIds::Empty => None,
@@ -266,4 +272,122 @@ fn it_writes_a_multiline_intro_as_one_message() {
         .filter(|op| matches!(op, Operation::Chat(_)))
         .count();
     assert_eq!(chats, 1);
+}
+
+/// The colours of the players in the lobby and in the world, by player.
+fn player_colors(save: &Savegame) -> Vec<(u32, u32)> {
+    let players = &save.header().world.base_world.players;
+    save.players()
+        .iter()
+        .map(|info| {
+            let player = &players[info.world_player_array_index_including_gaia as usize].val;
+            let base = match (&player.human_or_coop_player, &player.computer_player) {
+                (Some(p), _) => &p.world_player_human_or_coop.base,
+                (_, Some(p)) => &p.world_player_computer.base,
+                _ => panic!("neither a human nor a computer player"),
+            };
+            (info.scenario_player_index, u32::from(base.color_table_id))
+        })
+        .collect()
+}
+
+#[test]
+fn it_shuffles_the_colors_and_answers_with_the_new_ones() {
+    let options = Options {
+        colors: Colors::Shuffled,
+        ..options(true)
+    };
+    for rec in recs() {
+        check_rec(&rec, &options);
+        let original = Savegame::from_file(&rec).unwrap();
+        let mut save = original.clone();
+        let answer = anonymize(&mut save, &options).unwrap();
+        let written = Savegame::from_slice(&save.to_bytes().unwrap()).unwrap();
+        let (before, after) = (player_colors(&original), player_colors(&written));
+        for ((old, new), player) in before.iter().zip(&after).zip(&answer.players) {
+            assert_ne!(old.0, new.0);
+            assert_eq!(new.0, new.1);
+            assert_eq!(player.color, new.0);
+        }
+        let distinct: std::collections::BTreeSet<_> = after.iter().collect();
+        assert_eq!(distinct.len(), after.len());
+    }
+}
+
+#[test]
+fn it_changes_the_lobby_and_world_colors_on_their_own() {
+    let Some(rec) = recs().into_iter().next() else {
+        return;
+    };
+    let original = Savegame::from_file(&rec).unwrap();
+    for (lobby_colors, world_colors) in [(true, false), (false, true)] {
+        let mut save = original.clone();
+        let options = Options {
+            colors: Colors::Shuffled,
+            steps: Steps {
+                lobby_colors,
+                world_colors,
+                ..Steps::NONE
+            },
+            ..options(true)
+        };
+        anonymize(&mut save, &options).unwrap();
+        for (old, new) in player_colors(&original).iter().zip(&player_colors(&save)) {
+            assert_eq!(old.0 != new.0, lobby_colors);
+            assert_eq!(old.1 != new.1, world_colors);
+        }
+    }
+}
+
+#[test]
+fn it_orders_the_colors_by_player_number() {
+    let options = Options {
+        colors: Colors::Ordered,
+        ..options(true)
+    };
+    for rec in recs() {
+        check_rec(&rec, &options);
+        let mut save = Savegame::from_file(&rec).unwrap();
+        let answer = anonymize(&mut save, &options).unwrap();
+        for (color, player) in player_colors(&save).iter().zip(&answer.players) {
+            assert_eq!(*color, (player.number - 1, player.number - 1));
+            assert_eq!(player.color, player.number - 1);
+        }
+    }
+}
+
+#[test]
+fn it_keeps_the_original_colors_by_default() {
+    let Some(rec) = recs().into_iter().next() else {
+        return;
+    };
+    let original = Savegame::from_file(&rec).unwrap();
+    let mut save = original.clone();
+    anonymize(&mut save, &options(true)).unwrap();
+    assert_eq!(player_colors(&save), player_colors(&original));
+}
+
+#[test]
+fn it_names_the_players_after_different_heroes() {
+    let options = Options {
+        names: Names::Heroes,
+        ..options(false)
+    };
+    let heroes: Vec<&str> = include_str!("../src/heroes.txt").lines().collect();
+    for rec in recs() {
+        check_rec(&rec, &options);
+        let mut save = Savegame::from_file(&rec).unwrap();
+        let answer = anonymize(&mut save, &options).unwrap();
+        let mut names: Vec<_> = answer
+            .players
+            .iter()
+            .filter(|p| p.human)
+            .map(|p| p.anonymized_name.as_str())
+            .collect();
+        assert!(names.iter().all(|name| heroes.contains(name)), "{names:?}");
+        let count = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), count);
+    }
 }

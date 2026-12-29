@@ -1,0 +1,13 @@
+[package]
+name = "hero-names"
+version = "0.1.0"
+edition = "2021"
+description = "Lists the names of the heroes in AoE2:DE"
+publish = false
+
+# Not part of the main workspace: it needs a genieutils-rs checkout, which CI doesn't have.
+[workspace]
+
+[dependencies]
+genieutils = { path = "../../../genieutils-rs/genieutils" }
+regex = "1"

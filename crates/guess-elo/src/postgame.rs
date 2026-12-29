@@ -1,5 +1,6 @@
 //! The post-game ratings: read out as the answer, then blanked.
 
+use crate::names::Aliases;
 use aoe2rec::{Operation, Savegame};
 use serde::Serialize;
 
@@ -11,14 +12,17 @@ pub struct Answer {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AnswerPlayer {
-    /// The player number (1 to 8), as in the anonymized name `Player N`.
+    /// The player number (1 to 8).
     pub number: u32,
+    /// The name in the anonymized rec; `Player N` for a computer player, whose name stays.
+    pub anonymized_name: String,
     /// The real name: the player's, or the AI's.
     pub name: String,
     /// The player's profile id, for a human with one.
     pub profile_id: Option<i64>,
     pub human: bool,
     pub civ: i32,
+    /// The colour in the anonymized rec.
     pub color: u32,
     /// 1 for no team.
     pub team: u8,
@@ -35,7 +39,7 @@ pub struct Rating {
     pub rank: i32,
 }
 
-pub(crate) fn answer(save: &Savegame) -> Answer {
+pub(crate) fn answer(save: &Savegame, aliases: &Aliases) -> Answer {
     let leaderboards: Vec<_> = save
         .operations()
         .find_map(|op| match op {
@@ -73,6 +77,11 @@ pub(crate) fn answer(save: &Savegame) -> Answer {
             };
             AnswerPlayer {
                 number,
+                anonymized_name: if human {
+                    aliases.name(number)
+                } else {
+                    crate::player_name(number)
+                },
                 name: name.text().into_owned(),
                 profile_id: Some(info.rl_profile_id).filter(|&id| human && id > 0),
                 human,
@@ -190,7 +199,7 @@ impl Answer {
                     team => (team - 1).to_string(),
                 };
                 let mut row: Vec<Cell> = vec![
-                    format!("{}{ai}", crate::player_name(player.number)).into(),
+                    format!("{}{ai}", player.anonymized_name).into(),
                     Cell {
                         text: player.name.clone(),
                         link: player.profile_id.map(profile_url),
@@ -243,6 +252,7 @@ mod tests {
     fn player(number: u32, team: u8, ratings: Vec<Rating>) -> AnswerPlayer {
         AnswerPlayer {
             number,
+            anonymized_name: crate::player_name(number),
             name: format!("Name|{number}"),
             profile_id: Some(1000 + i64::from(number)),
             human: true,

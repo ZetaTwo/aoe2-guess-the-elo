@@ -1,7 +1,7 @@
 //! The anonymizer for the website: a rec in, the anonymized rec and its answers out.
 
 use aoe2rec::Savegame;
-use guess_elo::{Answer, Options};
+use guess_elo::{Answer, Colors, Names, Options};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
@@ -10,7 +10,9 @@ use wasm_bindgen::prelude::*;
 #[serde(rename_all = "camelCase")]
 pub struct AnonymizeOptions {
     pub remove_chat: bool,
-    /// Random, from the page: the lobby ids and the file name.
+    pub names: Names,
+    pub colors: Colors,
+    /// Random, from the page: the lobby ids, the heroes, the colours and the file name.
     pub seed: u32,
 }
 
@@ -33,6 +35,8 @@ pub fn anonymize_replay(data: &[u8], options: &AnonymizeOptions) -> Result<Anony
     // Always with the intro message (the default).
     let anonymize_options = Options {
         remove_chat: options.remove_chat,
+        names: options.names,
+        colors: options.colors,
         seed: u64::from(options.seed),
         ..Options::default()
     };
@@ -80,7 +84,8 @@ impl AnonymizedReplay {
     }
 }
 
-/// Anonymizes a rec; `options` is `{ removeChat, seed }`.
+/// Anonymizes a rec; `options` is `{ removeChat, names, colors, seed }`,
+/// where `names` is `numbers` or `heroes` and `colors` is `original`, `shuffled` or `ordered`.
 #[wasm_bindgen]
 pub fn anonymize(data: &[u8], options: JsValue) -> Result<AnonymizedReplay, JsError> {
     let options: AnonymizeOptions = serde_wasm_bindgen::from_value(options)?;
@@ -114,6 +119,8 @@ mod tests {
         };
         let options = AnonymizeOptions {
             remove_chat: true,
+            names: Names::Numbers,
+            colors: Colors::Shuffled,
             seed: 0xabc123,
         };
         let result = anonymize_replay(&data, &options).unwrap();
@@ -132,6 +139,9 @@ mod tests {
         }
         let after = MatchSummary::from_slice(&result.replay).unwrap();
         assert_eq!(after.players[0].name, "Player 1");
+        for (old, new) in before.players.iter().zip(&after.players) {
+            assert_ne!(old.color, new.color);
+        }
         let intro: Vec<_> = after.chat.iter().map(|c| c.message.as_str()).collect();
         assert_eq!(intro, guess_elo::DEFAULT_INTRO.lines().collect::<Vec<_>>());
     }
@@ -140,6 +150,8 @@ mod tests {
     fn it_rejects_a_file_that_is_not_a_replay() {
         let options = AnonymizeOptions {
             remove_chat: true,
+            names: Names::Numbers,
+            colors: Colors::Shuffled,
             seed: 1,
         };
         let err = anonymize_replay(b"not a replay", &options).unwrap_err();

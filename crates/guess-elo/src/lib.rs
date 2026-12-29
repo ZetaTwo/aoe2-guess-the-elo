@@ -1,18 +1,20 @@
 //! Anonymizes AoE2:DE recorded games for "Guess the Elo": removes the player names, profile
 //! ids, lobby metadata and post-game ratings, optionally the chat, and optionally adds an
-//! introductory chat message. Only strings, ids, timestamps, chat and post-game data change,
-//! so the rec still plays in the game.
+//! introductory chat message and changes the player colours. Only strings, ids, timestamps,
+//! chat, colours and post-game data change, so the rec still plays in the game.
 
 mod chat;
 mod civs;
+mod colors;
 mod leaks;
 mod metadata;
 mod names;
 mod postgame;
 
 pub use civs::civ_display_name;
+pub use colors::Colors;
 pub use leaks::{find_leaks, Leak};
-pub use names::player_name;
+pub use names::{player_name, Names};
 pub use postgame::{Answer, AnswerPlayer, AnswerTable, Cell, Rating};
 
 use aoe2rec::Savegame;
@@ -42,11 +44,16 @@ pub struct Options {
     /// The player who sends the intro: gaia (0, which CaptureAge shows as "Unknown") by
     /// default.
     pub intro_sender: u32,
+    /// The names the human players get.
+    pub names: Names,
     /// The profile ids the human players get.
     pub profile_ids: ProfileIds,
+    /// The colours the players get. The game and CaptureAge accept a rec with the lobby
+    /// and world colours both changed (tested with a 1v1).
+    pub colors: Colors,
     /// Unix seconds written as the played-at and saved-at times.
     pub played_at: u32,
-    /// Seed for the random lobby GUIDs.
+    /// Seed for the random lobby GUIDs, colours and heroes.
     pub seed: u64,
     /// Which edits to make (all by default); for finding an edit that breaks playback.
     pub steps: Steps,
@@ -55,10 +62,15 @@ pub struct Options {
 /// The edits [`anonymize`] makes, each on its own switch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Steps {
-    /// Human player names to `Player N` (lobby slots and world players).
+    /// Human player names replaced (see [`Options::names`]), in the lobby slots and the world
+    /// players.
     pub names: bool,
     /// Human profile ids replaced (see [`Options::profile_ids`]).
     pub profile_ids: bool,
+    /// The colours in the lobby slots (see [`Options::colors`]).
+    pub lobby_colors: bool,
+    /// The colours of the world players (see [`Options::colors`]).
+    pub world_colors: bool,
     /// Random lobby game and session GUIDs.
     pub lobby_ids: bool,
     /// Played-at and saved-at times.
@@ -77,6 +89,8 @@ impl Steps {
     pub const ALL: Self = Self {
         names: true,
         profile_ids: true,
+        lobby_colors: true,
+        world_colors: true,
         lobby_ids: true,
         times: true,
         texts: true,
@@ -87,6 +101,8 @@ impl Steps {
     pub const NONE: Self = Self {
         names: false,
         profile_ids: false,
+        lobby_colors: false,
+        world_colors: false,
         lobby_ids: false,
         times: false,
         texts: false,
@@ -95,7 +111,7 @@ impl Steps {
         postgame: false,
     };
 
-    /// Each step on its own, by name.
+    /// Each step that is on by default on its own, by name.
     pub fn each() -> Vec<(&'static str, Self)> {
         let none = Self::NONE;
         vec![
@@ -166,7 +182,9 @@ impl Default for Options {
             intro_message: Some(DEFAULT_INTRO.to_string()),
             intro_multiline: false,
             intro_sender: 0,
+            names: Names::Numbers,
             profile_ids: ProfileIds::Empty,
+            colors: Colors::Original,
             played_at: DEFAULT_PLAYED_AT,
             seed: 0,
             steps: Steps::ALL,
@@ -287,10 +305,11 @@ pub fn originals(save: &Savegame) -> Originals {
     originals
 }
 
-/// Anonymizes `save` in place and returns the real answer (the post-game ratings).
+/// Anonymizes `save` in place and returns the real answer (the post-game ratings), with the
+/// colours of the anonymized rec.
 pub fn anonymize(save: &mut Savegame, options: &Options) -> Result<Answer, Error> {
-    let answer = postgame::answer(save);
-    let replacements = names::replacements(save);
+    let aliases = names::Aliases::new(save, options.names, options.seed);
+    let replacements = names::replacements(save, &aliases);
     let steps = options.steps;
     if let ProfileIds::List(ids) = &options.profile_ids {
         let needed = save
@@ -306,8 +325,16 @@ pub fn anonymize(save: &mut Savegame, options: &Options) -> Result<Answer, Error
             });
         }
     }
+    colors::set(
+        save,
+        options.colors,
+        options.seed,
+        steps.lobby_colors,
+        steps.world_colors,
+    );
+    let answer = postgame::answer(save, &aliases);
     let profile_ids = steps.profile_ids.then_some(&options.profile_ids);
-    names::anonymize_players(save, steps.names, profile_ids);
+    names::anonymize_players(save, steps.names.then_some(&aliases), profile_ids);
     if steps.lobby_ids {
         metadata::randomize_lobby_ids(save, options.seed);
     }

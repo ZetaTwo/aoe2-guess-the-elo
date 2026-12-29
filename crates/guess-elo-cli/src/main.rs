@@ -2,7 +2,8 @@ use aoe2rec::summary::MatchSummary;
 use aoe2rec::Savegame;
 use clap::{Parser, Subcommand};
 use guess_elo::{
-    anonymize, find_leaks, originals, Options, ProfileIds, Steps, DEFAULT_INTRO, DEFAULT_PLAYED_AT,
+    anonymize, find_leaks, originals, Colors, Names, Options, ProfileIds, Steps, DEFAULT_INTRO,
+    DEFAULT_PLAYED_AT,
 };
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -44,15 +45,24 @@ enum Command {
         /// or a comma-separated list, where player N gets the Nth id.
         #[arg(long, default_value = "empty", value_parser = parse_profile_ids)]
         profile_ids: ProfileIds,
+        /// The names of the human players: `numbers` (Player 1, Player 2 and so on) or
+        /// `heroes` (a different random hero of the game for each).
+        #[arg(long, default_value = "numbers", value_parser = parse_names)]
+        names: Names,
+        /// The player colours: `original`, `shuffled` (another colour for every player) or
+        /// `ordered` (player 1 blue, player 2 red and so on).
+        #[arg(long, default_value = "original", value_parser = parse_colors)]
+        colors: Colors,
         /// The played-at time to write (RFC 3339; default 2020-01-01T00:00:00Z).
         #[arg(long, value_parser = parse_time)]
         played_at: Option<u32>,
-        /// Seed for the random lobby GUIDs (default: from the clock).
+        /// Seed for the random lobby GUIDs, colours and heroes (default: from the clock).
         #[arg(long)]
         seed: Option<u64>,
     },
     /// Write one rec per edit, to find an edit that breaks playback in the game:
-    /// `00-roundtrip` (no edits, only read and written back), each edit alone, and `99-all`.
+    /// `00-roundtrip` (no edits, only read and written back), each edit alone, the colours in
+    /// the lobby, the world and both, hero names, and `99-all` (with the default options).
     Bisect {
         input: PathBuf,
         /// The directory to write the recs to.
@@ -78,6 +88,23 @@ fn parse_profile_ids(value: &str) -> Result<ProfileIds, String> {
         .map(|id| id.trim().parse::<i64>().map_err(|e| format!("{id:?}: {e}")))
         .collect::<Result<_, _>>()
         .map(ProfileIds::List)
+}
+
+fn parse_names(value: &str) -> Result<Names, String> {
+    match value {
+        "numbers" => Ok(Names::Numbers),
+        "heroes" => Ok(Names::Heroes),
+        _ => Err("expected numbers or heroes".to_string()),
+    }
+}
+
+fn parse_colors(value: &str) -> Result<Colors, String> {
+    match value {
+        "original" => Ok(Colors::Original),
+        "shuffled" => Ok(Colors::Shuffled),
+        "ordered" => Ok(Colors::Ordered),
+        _ => Err("expected original, shuffled or ordered".to_string()),
+    }
 }
 
 fn parse_time(value: &str) -> Result<u32, String> {
@@ -117,7 +144,9 @@ fn run(cli: Cli) -> Result<bool, Box<dyn Error>> {
             intro,
             intro_multiline,
             intro_sender,
+            names,
             profile_ids,
+            colors,
             played_at,
             seed,
         } => {
@@ -129,7 +158,9 @@ fn run(cli: Cli) -> Result<bool, Box<dyn Error>> {
                     .then(|| intro.unwrap_or_else(|| DEFAULT_INTRO.to_string())),
                 intro_multiline,
                 intro_sender,
+                names,
                 profile_ids,
+                colors,
                 played_at: played_at.unwrap_or(DEFAULT_PLAYED_AT),
                 seed: seed.unwrap_or_else(clock_seed),
                 steps: Steps::ALL,
@@ -148,25 +179,49 @@ fn run(cli: Cli) -> Result<bool, Box<dyn Error>> {
             let original = Savegame::from_file(&input)?;
             std::fs::create_dir_all(&dir)?;
             let stem = input.file_stem().unwrap_or_default().to_string_lossy();
-            let mut variants = vec![("00-roundtrip".to_string(), Steps::NONE, true)];
+            let with_steps = |steps| Options {
+                steps,
+                seed: 1,
+                ..Options::default()
+            };
+            let mut variants = vec![("00-roundtrip".to_string(), with_steps(Steps::NONE))];
             for (index, (name, steps)) in Steps::each().into_iter().enumerate() {
-                variants.push((format!("{:02}-{name}", index + 1), steps, true));
+                variants.push((format!("{:02}-{name}", index + 1), with_steps(steps)));
             }
-            let chat = Steps::each()
-                .into_iter()
-                .find(|(n, _)| *n == "chat")
-                .unwrap()
-                .1;
-            variants.push(("10-chat-replace".to_string(), chat, false));
-            variants.push(("99-all".to_string(), Steps::ALL, true));
-            for (name, steps, remove_chat) in variants {
-                let mut save = original.clone();
+            let chat_replace = Options {
+                remove_chat: false,
+                ..with_steps(Steps {
+                    chat: true,
+                    ..Steps::NONE
+                })
+            };
+            variants.push(("10-chat-replace".to_string(), chat_replace));
+            for (name, lobby_colors, world_colors) in [
+                ("11-colors-lobby", true, false),
+                ("12-colors-world", false, true),
+                ("13-colors-both", true, true),
+            ] {
                 let options = Options {
-                    remove_chat,
-                    steps,
-                    seed: 1,
-                    ..Options::default()
+                    colors: Colors::Shuffled,
+                    ..with_steps(Steps {
+                        lobby_colors,
+                        world_colors,
+                        ..Steps::NONE
+                    })
                 };
+                variants.push((name.to_string(), options));
+            }
+            let heroes = Options {
+                names: Names::Heroes,
+                ..with_steps(Steps {
+                    names: true,
+                    ..Steps::NONE
+                })
+            };
+            variants.push(("14-names-heroes".to_string(), heroes));
+            variants.push(("99-all".to_string(), with_steps(Steps::ALL)));
+            for (name, options) in variants {
+                let mut save = original.clone();
                 anonymize(&mut save, &options)?;
                 let path = dir.join(format!("{name}-{stem}.aoe2record"));
                 std::fs::write(&path, save.to_bytes()?)?;

@@ -22,8 +22,16 @@ export interface AnonymizeResult {
   fileStem: string
 }
 
+/** The human players' names (the library's `Names`): `Player N` or random heroes. */
+export type PlayerNames = 'numbers' | 'heroes'
+
+/** The player colours (the library's `Colors`); `ordered` is by player number. */
+export type PlayerColors = 'original' | 'shuffled' | 'ordered'
+
 export interface AnonymizeOptions {
   removeChat: boolean
+  names: PlayerNames
+  colors: PlayerColors
 }
 
 function randomSeed(): number {

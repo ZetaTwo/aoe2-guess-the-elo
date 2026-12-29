@@ -69,7 +69,7 @@ fn replace_in_message(replacer: &Replacer, bytes: &[u8]) -> Vec<u8> {
     serde_json::to_vec(&message).expect("a JSON object serializes")
 }
 
-/// Replaces the human players' names in the chat with `Player N`.
+/// Replaces the human players' names in the chat.
 pub(crate) fn replace_names(save: &mut Savegame, replacements: &[(String, String)]) {
     let Some(replacer) = Replacer::new(replacements) else {
         return;

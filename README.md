@@ -13,6 +13,8 @@ Parsing and writing use [aoe2rec](https://github.com/ZetaTwo/aoe2rec).
 - `crates/guess-elo-cli`: the `guess-elo` command line tool.
 - `crates/guess-elo-wasm`: the library for the browser (wasm-bindgen).
 - `frontend/`: the site (Vue 3, TypeScript, Pinia, Vite).
+- `tools/hero-names`: lists the game's heroes for `crates/guess-elo/src/heroes.txt`, which is
+  compiled into the library. Not in the workspace (see [Hero names](#hero-names)).
 - `testdata/`: replays for the tests, not committed (see `testdata/README.md`).
 
 ## Prerequisites
@@ -42,7 +44,21 @@ cargo run --release -p guess-elo-cli -- check game.aoe2record anonymized.aoe2rec
 cargo run --release -p guess-elo-cli -- bisect game.aoe2record out/   # one file per edit
 ```
 
-`anonymize --help` lists the options (keep the chat, the intro, profile ids, played-at time).
+`anonymize --help` lists the options (keep the chat, the intro, names, profile ids, colours,
+played-at time).
+
+## Hero names
+
+`crates/guess-elo/src/heroes.txt` is generated from the game's data and committed. To update it
+after a game update, with genieutils-rs checked out next to this repository:
+
+```sh
+cd tools/hero-names
+cargo run --release -- "/path/to/steamapps/common/AoE2DE" > ../../crates/guess-elo/src/heroes.txt
+```
+
+Units with the hero flag that are not named characters are left out by the `SKIPPED` list in its
+`src/main.rs`; check the new names in the diff.
 
 ## Tests
 

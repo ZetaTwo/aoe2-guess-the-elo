@@ -5,6 +5,7 @@ import { createTestingPinia } from './test-pinia'
 vi.mock('guess-elo-wasm', () => ({ anonymize: vi.fn() }))
 
 import App from './App.vue'
+import ReplayDropzone from './components/ReplayDropzone.vue'
 import { useAnonymizerStore } from './stores/anonymizer'
 
 function mountApp() {
@@ -14,6 +15,28 @@ function mountApp() {
 }
 
 describe('App', () => {
+  it('passes the options on, by default no chat, numbered players and shuffled colours', async () => {
+    const { wrapper, store } = mountApp()
+    const run = vi.spyOn(store, 'run').mockResolvedValue()
+    const file = new File([], 'game.aoe2record')
+    const dropzone = wrapper.findComponent(ReplayDropzone)
+    dropzone.vm.$emit('file', file)
+    expect(run).toHaveBeenLastCalledWith(file, {
+      removeChat: true,
+      names: 'numbers',
+      colors: 'shuffled'
+    })
+
+    await wrapper.find('input[type=radio][value=heroes]').setValue()
+    await wrapper.find('input[type=radio][value=ordered]').setValue()
+    dropzone.vm.$emit('file', file)
+    expect(run).toHaveBeenLastCalledWith(file, {
+      removeChat: true,
+      names: 'heroes',
+      colors: 'ordered'
+    })
+  })
+
   it('shows the answers and both downloads when done', async () => {
     const { wrapper, store } = mountApp()
     store.status = 'done'

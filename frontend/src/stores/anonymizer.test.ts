@@ -28,7 +28,7 @@ describe('anonymizer store', () => {
       free
     })
     const store = useAnonymizerStore()
-    await store.run(replayFile(), { removeChat: false })
+    await store.run(replayFile(), { removeChat: false, names: 'heroes', colors: 'shuffled' })
 
     expect(store.status).toBe('done')
     expect(store.result).toEqual({
@@ -39,7 +39,7 @@ describe('anonymizer store', () => {
     })
     const [data, options] = anonymize.mock.calls[0]!
     expect(data).toEqual(new Uint8Array([1, 2, 3]))
-    expect(options).toMatchObject({ removeChat: false })
+    expect(options).toMatchObject({ removeChat: false, names: 'heroes', colors: 'shuffled' })
     expect(typeof options.seed).toBe('number')
     expect(free).toHaveBeenCalled()
   })
@@ -49,7 +49,7 @@ describe('anonymizer store', () => {
       throw new Error('not a readable replay: bad magic')
     })
     const store = useAnonymizerStore()
-    await store.run(replayFile(), { removeChat: true })
+    await store.run(replayFile(), { removeChat: true, names: 'heroes', colors: 'shuffled' })
 
     expect(store.status).toBe('error')
     expect(store.error).toBe('not a readable replay: bad magic')
@@ -58,7 +58,7 @@ describe('anonymizer store', () => {
 
   it('refuses a file that is not an aoe2record', async () => {
     const store = useAnonymizerStore()
-    await store.run(replayFile('notes.txt'), { removeChat: true })
+    await store.run(replayFile('notes.txt'), { removeChat: true, names: 'heroes', colors: 'shuffled' })
 
     expect(store.status).toBe('error')
     expect(store.error).toBe('choose an .aoe2record replay file')

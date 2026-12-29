@@ -50,7 +50,7 @@ played-at time).
 ## Hero names
 
 `crates/guess-elo/src/heroes.txt` is generated from the game's data and committed. To update it
-after a game update, with genieutils-rs checked out next to this repository:
+after a game update:
 
 ```sh
 cd tools/hero-names

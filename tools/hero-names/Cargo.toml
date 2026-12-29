@@ -5,9 +5,9 @@ edition = "2021"
 description = "Lists the names of the heroes in AoE2:DE"
 publish = false
 
-# Not part of the main workspace: it needs a genieutils-rs checkout, which CI doesn't have.
+# Not part of the main workspace: run by hand, with the game's files, and not by the build.
 [workspace]
 
 [dependencies]
-genieutils = { path = "../../../genieutils-rs/genieutils" }
+genieutils = { git = "https://github.com/ZetaTwo/genieutils-rs", rev = "7cdf93e" }
 regex = "1"

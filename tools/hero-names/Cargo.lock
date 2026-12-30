@@ -95,7 +95,7 @@ dependencies = [
 [[package]]
 name = "genieutils"
 version = "0.1.0"
-source = "git+https://github.com/ZetaTwo/genieutils-rs?rev=7cdf93e#7cdf93e824dcb15b9775386a04668a28e3a0459a"
+source = "git+https://github.com/ZetaTwo/genieutils-rs?rev=dcc8e3a#dcc8e3a65eb993fb5b742dbf071ab4c547285a0e"
 dependencies = [
  "binrw",
  "flate2",

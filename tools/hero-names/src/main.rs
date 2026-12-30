@@ -86,13 +86,13 @@ fn read_strings(game: &Path) -> Result<HashMap<i32, String>, Box<dyn Error>> {
 
 fn hero_names(datfile: &DatFile, strings: &HashMap<i32, String>) -> BTreeSet<String> {
     datfile
-        .civs
+        .master_players
         .iter()
-        .flat_map(|civ| civ.units.iter().flatten())
+        .flat_map(|civ| civ.master_objects.iter().flatten())
         // Buildings can have the hero flag too
-        .filter(|unit| unit.unit_type == UnitType::Creatable)
-        .filter(|unit| unit.creatable.as_ref().is_some_and(|c| c.hero_mode != 0))
-        .filter_map(|unit| strings.get(&unit.language_dll_name))
+        .filter(|unit| unit.master_type == UnitType::TribeCombat)
+        .filter(|unit| unit.tribe_combat.as_ref().is_some_and(|c| c.hero_flag != 0))
+        .filter_map(|unit| strings.get(&unit.string_id))
         // "Cao Cao (Campaign)", "Alexander (Dismounted)"
         .map(|name| name.split(" (").next().unwrap_or(name).trim().to_string())
         .filter(|name| !name.is_empty())

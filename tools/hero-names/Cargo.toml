@@ -9,5 +9,5 @@ publish = false
 [workspace]
 
 [dependencies]
-genieutils = { git = "https://github.com/ZetaTwo/genieutils-rs", rev = "7cdf93e" }
+genieutils = { git = "https://github.com/ZetaTwo/genieutils-rs", rev = "dcc8e3a" }
 regex = "1"

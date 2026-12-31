@@ -1,0 +1,81 @@
+# Checks, tests and builds everything on every pull request and push to main, and once a month so
+# breakage from the outside (toolchain, runner) shows up. Pushes to main then call deploy.yml, the
+# only part that may write anything.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 15 * *"
+  workflow_dispatch:
+
+# Per event, so a monthly run never cancels a push to main.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo fmt
+        run: cargo fmt --all --check
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: cargo test
+        run: cargo test --workspace --locked
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # The anonymizer as WebAssembly, the type check and the production build.
+      - run: pnpm build
+      # Vitest: the store and the page.
+      - run: pnpm test
+      # Playwright in the runner's Chrome against the production build.
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 14
+      # The build the browser tests ran against.
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: site
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: [rust, frontend]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy.yml

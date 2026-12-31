@@ -1,5 +1,7 @@
 # AoE2 Guess the Elo
 
+[![CI](https://github.com/ZetaTwo/aoe2-guess-the-elo/actions/workflows/ci.yml/badge.svg)](https://github.com/ZetaTwo/aoe2-guess-the-elo/actions/workflows/ci.yml)
+
 Anonymizes Age of Empires II: Definitive Edition replays for a game of "Guess the Elo": player
 names, profile ids, lobby details, the chat and the post-game ratings are removed, and the real
 ratings go to a separate answers file. The site, <https://aoe2gte.zeta-two.com>, does this in
@@ -33,8 +35,8 @@ pnpm test         # Vitest
 pnpm test:e2e     # Playwright against the production build (run pnpm build first)
 ```
 
-The image (`frontend/Dockerfile`, built from the repository root) serves `dist` with Caddy on
-port 80.
+The image (`frontend/Dockerfile`) serves `dist` with Caddy on port 80: run `pnpm build` before
+building it.
 
 ## Command line
 
